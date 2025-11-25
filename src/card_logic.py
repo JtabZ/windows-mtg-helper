@@ -45,6 +45,10 @@ class CardResult:
                 selected_card = copy.deepcopy(card)
                 selected_card["results"] = ["NA"] * len(fields)
 
+                # Calculate wheel probability for highlighting if enabled
+                if self.configuration.settings.wheel_highlight_enabled:
+                     selected_card[constants.DATA_FIELD_WHEEL] = self.__process_wheel(card)
+
                 for count, option in enumerate(fields):
                     if constants.FILTER_OPTION_TIER in option:
                         selected_card["results"][count] = self.__process_tier(
@@ -191,6 +195,13 @@ class CardResult:
         result = constants.RESULT_UNKNOWN_VALUE
         try:
             winrate = card[constants.DATA_FIELD_DECK_COLORS][color][winrate_field]
+            
+            # Use Bayesian Average if game count is available
+            if winrate_count in card[constants.DATA_FIELD_DECK_COLORS][color]:
+                games_played = card[constants.DATA_FIELD_DECK_COLORS][color][winrate_count]
+                mean, _ = self.metrics.get_metrics(color, winrate_field)
+                # C = 100 (prior confidence), m = mean (prior mean)
+                winrate = self.calculate_bayesian_average(winrate, games_played, mean, 100)
 
             mean, std = self.metrics.get_metrics(color, winrate_field)
             deviation_list = list(constants.GRADE_DEVIATION_DICT.values())
@@ -215,6 +226,13 @@ class CardResult:
         try:
             winrate = card[constants.DATA_FIELD_DECK_COLORS][color][winrate_field]
             
+            # Use Bayesian Average if game count is available
+            if winrate_count in card[constants.DATA_FIELD_DECK_COLORS][color]:
+                games_played = card[constants.DATA_FIELD_DECK_COLORS][color][winrate_count]
+                mean, _ = self.metrics.get_metrics(color, winrate_field)
+                # C = 100 (prior confidence), m = mean (prior mean)
+                winrate = self.calculate_bayesian_average(winrate, games_played, mean, 100)
+
             mean, std = self.metrics.get_metrics(color, winrate_field)
             if ((winrate != 0) and (std != 0)):
                 result = constants.LETTER_GRADE_F
@@ -227,6 +245,31 @@ class CardResult:
         except Exception as error:
             logger.error(error)
         return result
+
+    def calculate_bayesian_average(self, win_rate, games_played, prior_mean, prior_confidence):
+        """
+        Calculate the Bayesian Average for a win rate.
+        
+        Args:
+            win_rate (float): The observed win rate (0-100).
+            games_played (int): The number of games played.
+            prior_mean (float): The average win rate for the set/color (0-100).
+            prior_confidence (int): The 'weight' of the prior (equivalent to N games).
+            
+        Returns:
+            float: The adjusted win rate.
+        """
+        # Convert win_rate to number of wins (approximate)
+        wins = (win_rate / 100.0) * games_played
+        
+        # Bayesian Average formula: (wins + C*m) / (games + C)
+        # where C is prior_confidence and m is prior_mean (normalized to 0-1)
+        
+        prior_mean_decimal = prior_mean / 100.0
+        
+        adjusted_win_rate = (wins + (prior_confidence * prior_mean_decimal)) / (games_played + prior_confidence)
+        
+        return adjusted_win_rate * 100.0
 
 def field_process_sort(field_value):
     """This function collects the numeric order of a letter grade for the purpose of sorting"""
@@ -695,7 +738,8 @@ def deck_rating(deck, deck_type, color, threshold):
         cmc = total_cmc / total_cards
 
         if cmc > cmc_average:
-            rating -= 50
+            # Proportional penalty: 50 points per 1.0 deviation
+            rating -= (cmc - cmc_average) * 50
 
         # Cards fit distribution
         minimum_distribution = deck_type.distribution
