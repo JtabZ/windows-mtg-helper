@@ -143,6 +143,22 @@ class ScaledWindow:
         else:
             colors = card_data[constants.DATA_FIELD_MANA_COST]
 
-        row_tag = self._identify_table_row_tag(configuration.card_colors_enabled, colors, count)
+        row_tag = self._identify_table_row_tag(configuration.settings.card_colors_enabled, colors, count)
 
+        if configuration.settings.wheel_highlight_enabled:
+            # Check if wheel data is available and high enough
+            # We need to access the calculated wheel value. 
+            # Since card_data might not have the calculated wheel value directly if it's dynamic,
+            # we might need to rely on the caller or check if it's in card_data.
+            # Assuming card_data is the dictionary from the dataset, it has 'deck_colors'.
+            # The wheel calculation requires 'pick_number' which isn't passed here.
+            
+            # Alternative: The caller (Overlay) should calculate wheel status and pass it, 
+            # OR we check if 'wheel' is in card_data (if it was added during processing).
+            
+            # Let's check if 'wheel' key exists (it might be added by __update_pack_table)
+            if constants.DATA_FIELD_WHEEL in card_data and card_data[constants.DATA_FIELD_WHEEL] != constants.RESULT_UNKNOWN_VALUE:
+                 if isinstance(card_data[constants.DATA_FIELD_WHEEL], (int, float)) and card_data[constants.DATA_FIELD_WHEEL] >= 50.0:
+                     row_tag = "wheel_tag"
+        
         return row_tag

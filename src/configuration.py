@@ -47,6 +47,7 @@ class Settings(BaseModel):
     data_source_enabled: bool = True
     deck_filter_enabled: bool = True
     refresh_button_enabled: bool = True
+    wheel_highlight_enabled: bool = False
     taken_alsa_enabled: bool = False
     taken_ata_enabled: bool = False
     taken_gpwr_enabled: bool = False

@@ -34,6 +34,7 @@ from src.card_logic import (
     suggest_deck,
 )
 from src.ui.pack_table import PackTable
+from src.signal_meter import SignalMeter
 from src.ui.utils import control_table_column, fixed_map
 from src.trophy_analysis import TrophyAnalysis
 
@@ -255,6 +256,7 @@ class Overlay(ScaledWindow):
         self.step_through = args.step
 
         self.extractor = FileExtractor(self.data_file)
+        self.signal_meter = None # Initialized after set_metrics is ready
         self.limited_sets = LimitedSets().retrieve_limited_sets()
         self.draft = ArenaScanner(
             self.arena_file, self.limited_sets, step_through=self.step_through)
@@ -316,6 +318,10 @@ class Overlay(ScaledWindow):
         self.data_source_label = Label(
             self.data_source_label_frame, text="Data Source:", style="MainSectionsBold.TLabel", anchor="e")
 
+        self.signal_frame = tkinter.Frame(self.root)
+        self.signal_label = Label(
+            self.signal_frame, text="Signals: --", style="MainSectionsBold.TLabel", anchor="w")
+
         self.deck_colors_label_frame = tkinter.Frame(self.root)
         self.deck_colors_label = Label(
             self.deck_colors_label_frame, text="Deck Filter:", style="MainSectionsBold.TLabel", anchor="e")
@@ -345,6 +351,7 @@ class Overlay(ScaledWindow):
         self.data_source_checkbox_value = tkinter.IntVar(self.root)
         self.deck_filter_checkbox_value = tkinter.IntVar(self.root)
         self.refresh_button_checkbox_value = tkinter.IntVar(self.root)
+        self.wheel_highlight_checkbox_value = tkinter.IntVar(self.root)
 
         self.taken_type_creature_checkbox_value = tkinter.IntVar(self.root)
         self.taken_type_creature_checkbox_value.set(True)
@@ -471,6 +478,10 @@ class Overlay(ScaledWindow):
             row=2, column=0, columnspan=1, sticky='nsew', pady=row_padding)
         self.current_draft_value_frame.grid(
             row=2, column=1, columnspan=1, sticky='nsew')
+        
+        self.signal_frame.grid(
+            row=3, column=0, columnspan=2, sticky="nsew", pady=row_padding)
+        self.signal_label.pack(expand=True, fill="both")
 
         self.data_source_label_frame.grid(
             row=4, column=0, columnspan=1, sticky='nsew', pady=row_padding)
@@ -710,6 +721,35 @@ class Overlay(ScaledWindow):
     def __update_pack_table(self, card_list, filtered_colors, fields):
         '''Update the table that lists the cards within the current pack'''
         self.pack_table.update(card_list, filtered_colors, fields)
+        self.__update_signal_display(card_list)
+
+    def __update_signal_display(self, card_list):
+        '''Update the signal meter display'''
+        try:
+            if self.signal_meter:
+                signals = self.signal_meter.calculate_signals(card_list, self.draft.current_pick)
+                
+                if not signals:
+                    self.signal_label.config(text="Signals: --")
+                    return
+
+                # Sort by score descending
+                sorted_signals = sorted(signals.items(), key=lambda x: x[1], reverse=True)
+                
+                # Take top 2
+                top_signals = sorted_signals[:2]
+                
+                text_parts = []
+                for color, score in top_signals:
+                    if score > 0:
+                        text_parts.append(f"{color} ({score:.1f})")
+                
+                if text_parts:
+                    self.signal_label.config(text=f"Signals: {', '.join(text_parts)}")
+                else:
+                    self.signal_label.config(text="Signals: None")
+        except Exception as error:
+            logger.error(error)
 
     def __update_missing_table(self, missing_cards, picked_cards, filtered_colors, fields):
         '''Update the table that lists the cards that are missing from the current pack'''
@@ -1331,6 +1371,8 @@ class Overlay(ScaledWindow):
                 self.deck_filter_checkbox_value.get())
             self.configuration.settings.refresh_button_enabled = bool(
                 self.refresh_button_checkbox_value.get())
+            self.configuration.settings.wheel_highlight_enabled = bool(
+                self.wheel_highlight_checkbox_value.get())
             write_configuration(self.configuration)
         except Exception as error:
             logger.error(error)
@@ -1410,12 +1452,18 @@ class Overlay(ScaledWindow):
                 self.configuration.settings.card_colors_enabled)
             self.current_draft_checkbox_value.set(
                 self.configuration.settings.current_draft_enabled)
+            self.set_metrics = SetMetrics(self.draft.set_data)
+            self.signal_meter = SignalMeter(self.set_metrics)
+            self.tier_data = self.draft.set_data.get_card_ratings(
+                self.configuration.settings.data_source_enabled)
             self.data_source_checkbox_value.set(
                 self.configuration.settings.data_source_enabled)
             self.deck_filter_checkbox_value.set(
                 self.configuration.settings.deck_filter_enabled)
             self.refresh_button_checkbox_value.set(
                 self.configuration.settings.refresh_button_enabled)
+            self.wheel_highlight_checkbox_value.set(
+                self.configuration.settings.wheel_highlight_enabled)
         except Exception as error:
             logger.error(error)
         self.__control_trace(True)
@@ -2130,6 +2178,37 @@ class Overlay(ScaledWindow):
         except Exception as error:
             logger.error(error)
 
+    def __determine_deck_colors(self, taken_cards):
+        '''Determine the prominent colors of the deck based on mana cost frequency'''
+        color_counts = {}
+        for card in taken_cards:
+            if constants.DATA_FIELD_MANA_COST in card:
+                # get_card_colors returns a dict of {color: count}
+                card_colors = get_card_colors(card[constants.DATA_FIELD_MANA_COST])
+                for color in card_colors:
+                    if color not in color_counts:
+                        color_counts[color] = 0
+                    color_counts[color] += 1
+        
+        # Sort by count descending
+        sorted_colors = sorted(color_counts.items(), key=lambda x: x[1], reverse=True)
+        
+        if not sorted_colors:
+            return []
+            
+        # Take top 2 colors
+        final_colors = [c[0] for c in sorted_colors[:2]]
+        
+        # If there's a 3rd color that is significant (e.g., > 40% of the primary color count), include it
+        # This is a simple heuristic for 3-color decks
+        if len(sorted_colors) > 2:
+            primary_count = sorted_colors[0][1]
+            third_count = sorted_colors[2][1]
+            if third_count > primary_count * 0.4:
+                final_colors.append(sorted_colors[2][0])
+                
+        return final_colors
+
     def __open_trophy_compare_window(self):
         '''Creates the Trophy Deck Comparison window'''
         popup = tkinter.Toplevel()
@@ -2159,7 +2238,7 @@ class Overlay(ScaledWindow):
             card_names = [card[constants.DATA_FIELD_NAME] for card in taken_cards]
             
             # Determine deck colors
-            prominent_colors = get_card_colors(taken_cards, self.configuration)
+            prominent_colors = self.__determine_deck_colors(taken_cards)
             colors_str = "".join(sorted(prominent_colors))
             
             # Create status label
@@ -2372,6 +2451,13 @@ class Overlay(ScaledWindow):
                                                   onvalue=1,
                                                   offvalue=0)
 
+            wheel_highlight_label = Label(
+                popup, text="Enable Wheel Highlight:", style="MainSectionsBold.TLabel", anchor="e")
+            wheel_highlight_checkbox = Checkbutton(popup,
+                                                  variable=self.wheel_highlight_checkbox_value,
+                                                  onvalue=1,
+                                                  offvalue=0)
+
             self.column_2_options = OptionMenu(popup, self.column_2_selection, self.column_2_selection.get(
             ), *self.column_2_list, style="All.TMenubutton")
             self.column_2_options.config(width=15)
@@ -2519,6 +2605,14 @@ class Overlay(ScaledWindow):
                 row=row_count, column=0, columnspan=1, sticky="nsew",
                 padx=row_padding_x, pady=row_padding_y)
             refresh_button_checkbox.grid(
+                row=row_count, column=1, columnspan=1, sticky="nsew",
+                padx=row_padding_x, pady=row_padding_y)
+            row_count += 1
+
+            wheel_highlight_label.grid(
+                row=row_count, column=0, columnspan=1, sticky="nsew",
+                padx=row_padding_x, pady=row_padding_y)
+            wheel_highlight_checkbox.grid(
                 row=row_count, column=1, columnspan=1, sticky="nsew",
                 padx=row_padding_x, pady=row_padding_y)
             row_count += 1

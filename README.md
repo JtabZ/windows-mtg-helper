@@ -1,4 +1,4 @@
-# MTGA_Draft_17Lands
+# MTGA Draft Insights
 
 Magic: The Gathering Arena draft tool that utilizes 17Lands data.
 
@@ -12,24 +12,34 @@ Magic: The Gathering Arena draft tool that utilizes 17Lands data.
 
 ## Run Steps: Windows Executable (Windows Only)
 
-- **Step 1:** Download the latest zip file from the [releases page](https://github.com/unrealities/MTGA_Draft_17Lands/releases).
-- **Step 2:** Unzip and double-click the exe file to start the installation.
-- **Step 3:** (Optional) Go to the installed folder and right-click the executable (`MTGA_Draft_Tool.exe`), click properties, compatibility tab, and check "Run this program as an administrator."
-  - This step is only required if the application is installed in a directory with write restrictions (i.e., `Program Files` and `Program Files (x86)`).
-  - This step isn't necessary if the application is installed in the main directory of a drive (i.e., `C:/` or `D:/`) or the `Users/<Username>/` directory
-- **Step 4:** In Arena, go to Adjust Options, Account, and then check the Detailed Logs (Plugin Support) check box.
-- **Step 5:** Double-click `MTGA_Draft_Tool.exe` to start the program.
-- **Step 6:** Download the sets you plan to use (`Data->Download Dataset`).
- Event datasets can be used for different events (e.g., the premier draft dataset can be used for a sealed event).
-  - Quick draft players should consider using the premier draft dataset when quick draft initially becomes available.
-- **Step 7:** Configure the tool through the [Settings window](#settings).
-  - Users that are new to 17Lands might find the [Win Rate Grades](#card-logic) (`Win Rate Format: Grade`) more valuable than the win rate percentages.
-  - The [UI Size](#settings) setting can adjust the image and text size.
-- **Step 8:** Start the draft in Arena.
-  - The Arena log doesn't list P1P1 for premier and traditional drafts until after P1P2.
-  - Pressing the `Refresh` button will help OCR identify the cards in your first pack. For more information on this feature, see [The P1P1 Solution](#the-p1p1-solution).
-    - The [Card Compare](#menu-features) feature can also be used as a substitute for P1P1.
-  - The sealed card pool can be found in the [Taken Cards window](#menu-features).
+- **Step 1: Download and Unzip**
+  - Download the latest zip file from the [releases page](https://github.com/unrealities/MTGA_Draft_17Lands/releases).
+  - Unzip the downloaded file to a location of your choice (e.g., `C:\MTGA_Draft_Tool`).
+
+- **Step 2: Configure MTG Arena**
+  - In MTG Arena, navigate to `Adjust Options` (gear icon) -> `Account`.
+  - Ensure the `Detailed Logs (Plugin Support)` checkbox is checked. This is crucial for the tool to read game data.
+
+- **Step 3: Launch the Application**
+  - Double-click `MTGA_Draft_Tool.exe` from the unzipped folder to start the program.
+  - **Optional: Run as Administrator** (Only if experiencing issues or installing in restricted directories like `Program Files`).
+    - Right-click `MTGA_Draft_Tool.exe`, select `Properties`, then the `Compatibility` tab.
+    - Check "Run this program as an administrator" and click `Apply`.
+
+- **Step 4: Download Datasets**
+  - Once the tool is running, go to `Data` -> `Download Dataset`.
+  - Select and download the datasets for the sets you plan to draft.
+  - *Note:* Event datasets can be used interchangeably (e.g., Premier Draft data for Sealed). Quick Draft players might prefer using the Premier Draft dataset when Quick Draft is new.
+
+- **Step 5: Adjust Settings (Optional but Recommended)**
+  - Configure the tool's behavior through the [Settings window](#settings).
+  - New 17Lands users may find `Win Rate Grades` (`Win Rate Format: Grade`) more intuitive than percentages.
+  - Adjust `UI Size` in settings to optimize image and text display.
+
+- **Step 6: Start Your Draft in Arena**
+  - Begin a draft or sealed event in MTG Arena.
+  - **P1P1 Solution:** Arena logs don't immediately show P1P1 for Premier/Traditional Drafts. If cards aren't detected, click the `Refresh` button in the tool. Alternatively, use the [Card Compare](#menu-features) feature.
+  - **Sealed:** Your full sealed card pool will be displayed in the [Taken Cards window](#menu-features).
 
 ## Run Steps: Python (Windows/Mac/Linux)
 
